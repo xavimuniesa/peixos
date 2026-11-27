@@ -2001,24 +2001,31 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSwing(
 const clockEl=$('clock'),reflEl=document.querySelector('.refl'),glareEl=$('glare');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let tgX=3,tgY=7,lastMove=-1e9;
-/* Balanceig en repòs: animació al compositor sobre un embolcall (#sway), sense despertar el JavaScript a cada fotograma.
-   Corbes idèntiques a les d'abans (Y: 7°, X: 3±1,5°), mostrejades cada segon en un cicle de 3 minuts. */
-const swayEl=document.createElement('div');swayEl.id='sway';swayEl.style.cssText='position:relative;transform-style:preserve-3d;will-change:transform';
+/* Balanceig en repòs sobre un embolcall (#sway). Abans era una animació del navegador (WAAPI), però a l'iPhone
+   una animació així en un avantpassat 3D pot deixar quietes les animacions de dins (el pèndol). Ara el moviment
+   és tan lent (cicles de 60 i 90 s) que n'hi ha prou d'actualitzar-lo 10 cops per segon: salts de menys d'un
+   quart de píxel, invisibles, i molt per sota dels 60–120 fotogrames per segon d'abans. */
+const swayEl=document.createElement('div');swayEl.id='sway';swayEl.style.cssText='position:relative;transform-style:preserve-3d';
 clockEl.parentNode.insertBefore(swayEl,clockEl);swayEl.appendChild(clockEl);
-let swayAnims=[],swayK=-1;
+let swayK=-1,swayT0=performance.now()/1000,swayPausa=null,swayInt=0;
 function swayPose(t,k){return{x:k*(3+1.5*Math.sin(TAU*t/90)),y:7*k*Math.sin(TAU*t/60)};}
+function swayPinta(){
+  if(document.hidden||swayPausa!=null||swayK<=0)return;
+  const q=swayPose(performance.now()/1000-swayT0,swayK);
+  swayEl.style.transform=`rotateX(${q.x.toFixed(3)}deg) rotateY(${q.y.toFixed(3)}deg)`;
+  reflEl.style.transform=`translateX(${(q.y*3.2).toFixed(2)}px)`;
+  glareEl.style.transform=`translate(${(q.y*1.6).toFixed(2)}px,${(-q.x*2).toFixed(2)}px)`;
+}
 function setSway(){
   const k=(phoneLand||reduce)?0:(zoomed?.35:1);if(k===swayK)return;swayK=k;
-  const cur=swayAnims[0]?swayAnims[0].currentTime:0,paused=swayAnims[0]&&swayAnims[0].playState==='paused';
-  swayAnims.forEach(a=>a.cancel());swayAnims=[];
-  if(!k){swayEl.style.transform='';return;}
-  const A=[],R=[],G=[];
-  for(let t=0;t<=180;t++){const q=swayPose(t,k);
-    A.push({transform:`rotateX(${q.x.toFixed(3)}deg) rotateY(${q.y.toFixed(3)}deg)`});
-    R.push({transform:`translateX(${(q.y*3.2).toFixed(2)}px)`});G.push({transform:`translate(${(q.y*1.6).toFixed(2)}px,${(-q.x*2).toFixed(2)}px)`});}
-  const o={duration:180000,iterations:Infinity};
-  swayAnims=[swayEl.animate(A,o),reflEl.animate(R,o),glareEl.animate(G,o)];
-  swayAnims.forEach(a=>{a.currentTime=cur||0;if(paused)a.pause();});
+  clearInterval(swayInt);swayInt=0;
+  if(!k){swayEl.style.transform='';reflEl.style.transform='';glareEl.style.transform='';return;}
+  swayPinta();swayInt=setInterval(swayPinta,100);
+}
+function swayAtura(on){ // quiet en la postura actual (zz o ratolí) i represa sense salts
+  const t=performance.now()/1000;
+  if(on&&swayPausa==null)swayPausa=t;
+  else if(!on&&swayPausa!=null){swayT0+=t-swayPausa;swayPausa=null;swayPinta();}
 }
 let tiltOn=false;
 addEventListener('pointermove',e=>{
@@ -2033,7 +2040,7 @@ addEventListener('pointermove',e=>{
 function updateTilt(ts){
   setSway();
   // mode zz (salvapantalles): el moble queda quiet en la seva postura; el pèndol continua
-  const quiet3d=lume||tiltOn;swayAnims.forEach(a=>{if(quiet3d&&a.playState==='running')a.pause();else if(!quiet3d&&a.playState==='paused')a.play();});
+  swayAtura(lume||tiltOn);
   if(!tiltOn)return;
   if(phoneLand||performance.now()-lastMove>5000){tgX=tgY=0;}
   tiltX+=(tgX-tiltX)*.05;tiltY+=(tgY-tiltY)*.05;
