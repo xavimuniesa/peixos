@@ -116,8 +116,6 @@ body{
 .win::after{content:'';position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(rgba(35,20,5,.55),rgba(35,20,5,0) 38%,rgba(35,20,5,0) 72%,rgba(35,20,5,.35));
   box-shadow:inset 0 3px 3px rgba(0,0,0,.6),inset 2px 0 2px rgba(0,0,0,.35),inset -2px 0 2px rgba(0,0,0,.35),inset 0 -1px 1px rgba(0,0,0,.3)}
-.winlip{position:absolute;height:28px;border-radius:3px;pointer-events:none;
-  box-shadow:0 1px 0 rgba(255,250,235,.95),0 -1px 0 rgba(90,60,20,.5),inset 0 0 0 1px rgba(160,120,50,.25)}
 .win{cursor:pointer}
 .drum{position:absolute;left:0;right:0;top:0;transition:transform 1.9s cubic-bezier(.45,.05,.3,1.12)}
 .drum.instant{transition:none}
@@ -1332,14 +1330,12 @@ const CODIS_CEL = [0,1,2,3,45,48,51,53,55,56,57,61,63,65,66,67,71,73,75,77,80,81
   try { const g = localStorage.getItem('antaviana-llengua'); if (g && I18N[g]) LLENGUA = g; } catch(e){}
   let L = I18N[LLENGUA];
   let MESOS = L.mesos, DIES = L.dies;
-  const deMes = m => L.deMes(MESOS[m]);
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const diesEsfera = () => L.esfera || DIES.map(n => n.toUpperCase());
   const nordor = s => String(s == null ? '' : s);
   const nomFesta = fe => !fe ? '' : nordor(LLENGUA === 'ca' ? fe.nom : ((FESTES[fe.nom] && FESTES[fe.nom][LLENGUA]) || fe.nomEn || fe.nom));
   const nomAmbit = a => LLENGUA === 'ca' ? a : ((AMBITS[a] && AMBITS[a][LLENGUA]) || a);
   const descCel = codi => { const i = CODIS_CEL.indexOf(codi); return i < 0 ? '—' : L.cel[i]; };
-  const dataLlarga = d => L.data(cap(DIES[d.getDay()]), d.getDate(), MESOS[d.getMonth()], d.getFullYear());
 
 
     /* ---- Textos propis del rellotge ANTAVIANA, en les nou llengües ---- */
@@ -1497,7 +1493,6 @@ const faceCv=$('faceCv'),handsCv=$('handsCv'),chamber=$('chamber');
 const fctx=faceCv.getContext('2d'),hctx=handsCv.getContext('2d'),cctx=chamber.getContext('2d');
 const faceCv2=$('faceCv2'),handsCv2=$('handsCv2'),fctx2=faceCv2.getContext('2d'),hctx2=handsCv2.getContext('2d');
 const staticCv=document.createElement('canvas'),sctx=staticCv.getContext('2d');
-const layerCv=document.createElement('canvas'),lctx=layerCv.getContext('2d');
 function sizeCv(c,w,h,d){c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.width=w+'px';c.style.height=h+'px';}
 function baseScale(){return Math.min((innerHeight*.93)/1015,(innerWidth*.95)/416);}
 function layoutViewer(W,H){
@@ -1540,7 +1535,7 @@ function applyView(){
 function layout(){
   DPR=Math.min(2.5,Math.max(1,(devicePixelRatio||1)*(isPhoneLand()?landScale():baseScale())));
   sizeCv(chamber,320,660,DPR);
-  staticCv.width=layerCv.width=chamber.width;staticCv.height=layerCv.height=chamber.height;
+  staticCv.width=chamber.width;staticCv.height=chamber.height;
   lastWeightMin=-1;drawChamber(Date.now());buildWeights();buildPendulum();DPRD=0;applyView();
 }
 
@@ -1923,7 +1918,7 @@ function drawChamber(now){
 }
 /* ===== Pesos: l'un baixa pas a pas amb cada batec de l'escapament i l'altre puja;
    quan el pes motor arriba a baix, algú hi dona corda (manovella amb carraca) ===== */
-const W_TOP=252,W_RANGE=215,W_D=1980,W_WIND=8.6,CH=540,WSP={w:64,cx:32,pad:22};
+const W_TOP=252,W_RANGE=215,W_D=1980,CH=540,WSP={w:64,cx:32,pad:22};
 /* Corda: el pes baixa a cada batec; amb la porta oberta, tocant un pes (o quan arriba a baix) puja d'una tirada
    amb el so de la carraca: el retén salta d'una dent a la següent a mesura que la cadena corre */
 let wound=+store.get('corda')||0;if(!wound||wound>Date.now()+6e4){wound=Date.now();store.set('corda',String(wound));}
@@ -1988,7 +1983,8 @@ function startSwing(){
     [{transform:`translateZ(${z}px) rotate(${-AMPD}deg)`},{transform:`translateZ(${z}px) rotate(${AMPD}deg)`}],
     {duration:1000,iterations:Infinity,direction:'alternate',easing:'cubic-bezier(.37,0,.63,1)'}));
   syncSwing(true);
-  swings.forEach(a=>a.ready.then(()=>syncSwing(true)));
+  // si una animació es cancel·la abans d'estar a punt (redibuix seguit), la promesa es rebutja: s'ignora
+  swings.forEach(a=>a.ready.then(()=>syncSwing(true)).catch(()=>{}));
 }
 function syncSwing(force){
   const want=Date.now()%2000;
@@ -2654,8 +2650,6 @@ function horesLluna(dt,lat,lon){
   return{surt:surt!=null?mes(surt):null,pon:pon!=null?mes(pon):null};
 }
 const hhmm=dt=>dt&&!isNaN(dt)?`${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`:'--:--';
-function camiFase(f,creixent){const cx=24,cy=24,r=15,x=Math.abs(r*(1-2*f)),s=creixent?1:0,s2=creixent?(f<.5?0:1):(f<.5?1:0);
-  return `M ${cx} ${cy-r} A ${r} ${r} 0 0 ${s} ${cx} ${cy+r} A ${x.toFixed(2)} ${r} 0 0 ${s2} ${cx} ${cy-r} Z`;}
 function pintaAvui(ara){
   const any=ara.getFullYear(),diaAny=Math.round((new Date(any,ara.getMonth(),ara.getDate())-new Date(any,0,1))/864e5)+1,fe=festiu(ara);
   $('aNum').textContent=ara.getDate();
@@ -3811,23 +3805,6 @@ function placeVeil(){
     g.fillStyle=gr;g.beginPath();g.arc(0,0,1,0,TAU);g.fill();g.restore();});
   g.globalCompositeOperation='source-over';
 }
-/* zz: penombra uniforme sobre tot el rellotge (el pèndol es veu); només s'obre la cara de les esferes,
-   l'esmalt del termòmetre i les plaques, que es pinten a la penombra pel seu compte i fan llum pròpia */
-function placeVeilZZ(){
-  const cv=$('veil'),W=innerWidth,H=innerHeight,q=.5;
-  cv.width=Math.ceil(W*q);cv.height=Math.ceil(H*q);
-  const g=cv.getContext('2d');g.setTransform(q,0,0,q,0,0);
-  g.fillStyle='rgba(0,0,3,.76)';g.fillRect(0,0,W,H);
-  g.globalCompositeOperation='destination-out';g.fillStyle='#000';
-  const faces=[document.querySelector('.dial:not(.big) .dface')],gauges=[document.querySelector('.crown svg')],plaques=[document.querySelector('.plaque')];
-  if(wide){faces.push(bigDial.querySelector('.dface'));gauges.push(document.querySelector('#vcrown svg'));plaques.push($('vcap'));}
-  faces.forEach(el=>{if(!el)return;const b=el.getBoundingClientRect();if(!b.width)return;g.beginPath();g.arc(b.left+b.width/2,b.top+b.height/2,b.width/2-.5,0,TAU);g.fill();});
-  gauges.forEach(el=>{const e=el&&el.querySelector('path[fill="url(#enamelG)"]');if(!e)return;const b=e.getBoundingClientRect();if(!b.width)return;
-    g.beginPath();g.ellipse(b.left+b.width/2,b.bottom,b.width/2-.5,b.height-.5,0,Math.PI,0);g.closePath();g.fill();});
-  plaques.forEach(el=>{if(!el)return;const b=el.getBoundingClientRect();if(!b.width)return;const r=Math.min(6,b.height*.08);
-    g.beginPath();g.moveTo(b.left+r,b.top);g.arcTo(b.right,b.top,b.right,b.bottom,r);g.arcTo(b.right,b.bottom,b.left,b.bottom,r);g.arcTo(b.left,b.bottom,b.left,b.top,r);g.arcTo(b.left,b.top,b.right,b.top,r);g.closePath();g.fill();});
-  g.globalCompositeOperation='source-over';
-}
 function placeVeilSoon(){placeVeil();clearTimeout(placeVeilSoon.t);placeVeilSoon.t=setTimeout(placeVeil,1250);}
 
 /* ================= iPhone: sense zoom amb dits; en horitzontal, arrossegar amunt i avall ================= */
@@ -3877,7 +3854,7 @@ function canviaEsfera(){
  addEventListener('contextmenu',e=>{if(sobreEsfera(e))e.preventDefault();});}
 
 /* ================= BUCLE PRINCIPAL ================= */
-let hSec=-1,hSettled=false;
+let hSettled=false;
 /* Bucle estalviador: un rellotge que avança un cop per segon. Els fotogrames només corren en ràfegues curtes
    (rebot de la segonera i caiguda del contrapès) o mentre hi ha moviment (ratolí, corda); la resta del temps, repòs. */
 let rafOn=false,burstUntil=0;
@@ -3894,7 +3871,7 @@ function tickSec(){
   // passi el que passi dins del tic, el següent es programa igualment: un error no pot aturar el rellotge
   try{
     const now=Date.now(),d=new Date(now);
-    hSec=d.getSeconds();hSettled=false;if(window.__comprovaAlarmes)window.__comprovaAlarmes(d);
+    hSettled=false;if(window.__comprovaAlarmes)window.__comprovaAlarmes(d);
     updateCalendar(d);
     if(now-(frame.lm||0)>30000){frame.lm=now;applyMode(false);if(panelOpen)fillPanel();}
     if(now-(frame.lv||0)>1500){frame.lv=now;placeVeil();}
