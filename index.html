@@ -2289,10 +2289,10 @@ async function updateWeather(){
   if(wxOcupat)return;wxOcupat=true;
   try{
     if(!place){place=await locate();paintPlace();if(!place.geo)geocode();}
-    const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat.toFixed(4)}&longitude=${place.lon.toFixed(4)}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=precipitation_probability,precipitation,wind_gusts_10m,uv_index,weather_code,temperature_2m,is_day&forecast_hours=12&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,weather_code,precipitation_probability_max&forecast_days=6&timezone=auto`);
+    const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat.toFixed(4)}&longitude=${place.lon.toFixed(4)}&current=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=precipitation_probability,precipitation,wind_gusts_10m,uv_index,weather_code,temperature_2m,is_day&forecast_hours=12&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,weather_code,precipitation_probability_max&forecast_days=6&timezone=auto`);
     const c=j.current,d=j.daily||{},f0=a=>a?a[0]:null;
     meteo=j;meteoErr=false;wxAt=Date.now();
-    wx={T:c.temperature_2m,H:c.relative_humidity_2m,code:c.weather_code,feel:c.apparent_temperature,ws:c.wind_speed_10m,wd:c.wind_direction_10m,wg:c.wind_gusts_10m,elev:j.elevation,
+    wx={T:c.temperature_2m,H:c.relative_humidity_2m,code:c.weather_code,feel:sensacio(c),ws:c.wind_speed_10m,wd:c.wind_direction_10m,wg:c.wind_gusts_10m,elev:j.elevation,
         rise:f0(d.sunrise),set:f0(d.sunset),tmax:f0(d.temperature_2m_max),tmin:f0(d.temperature_2m_min)};
     const pr=(j.hourly&&j.hourly.precipitation_probability)||[];maxPluja6=pr.slice(0,7).reduce((a,b)=>Math.max(a,b||0),0);
     paintWx();
@@ -2553,6 +2553,26 @@ function icona(codi,dia){
 }
 const svgIc=(c,d)=>`<svg viewBox="0 0 64 64" aria-hidden="true">${icona(c??0,d)}</svg>`;
 const graus=v=>v==null?'--°':(Math.round(v*10)/10).toLocaleString(L.nums||L.veu)+'°';
+/* Sensació tèrmica com la calcula l'AEMET (i el Meteocat i el NWS), no l'«apparent temperature» de Steadman:
+   · fred (T ≤ 10 °C i vent > 4,8 km/h): índex de refredament pel vent (wind chill, JAG/TI 2001)
+       STF = 13,1267 + 0,6215·T − 11,37·V^0,16 + 0,3965·T·V^0,16   (V en km/h a 10 m)
+   · calor (T ≥ 27 °C i humitat ≥ 40 %): índex de calor del NWS (Rothfusz, amb els ajustos oficials)
+   · entremig: la temperatura de l'aire. */
+function sensacioTermica(T,H,V){
+  if(T==null)return null;
+  if(T<=10&&V!=null&&V>4.8){const v=Math.pow(V,.16);return Math.min(T,13.1267+.6215*T-11.37*v+.3965*T*v);}
+  if(T>=27&&H!=null&&H>=40){
+    const F=T*9/5+32;let hi=.5*(F+61+(F-68)*1.2+H*.094);
+    if((hi+F)/2>=80){
+      hi=-42.379+2.04901523*F+10.14333127*H-.22475541*F*H-.00683783*F*F-.05481717*H*H+.00122874*F*F*H+.00085282*F*H*H-.00000199*F*F*H*H;
+      if(H<13&&F<=112)hi-=((13-H)/4)*Math.sqrt((17-Math.abs(F-95))/17);
+      else if(H>85&&F<=87)hi+=((H-85)/10)*((87-F)/5);
+    }
+    return Math.max(T,(hi-32)*5/9);
+  }
+  return T;
+}
+function sensacio(c){return c?sensacioTermica(c.temperature_2m,c.relative_humidity_2m,c.wind_speed_10m):null;}
 
 /* ---------- El temps: ara, 12 hores i 5 dies ---------- */
 let maxPluja6=0;
@@ -2561,7 +2581,7 @@ function pintaTemps(){
   const c=m.current||{},d=m.daily||{},h=m.hourly||{};
   $('tIc').innerHTML=icona(c.weather_code??0,c.is_day!==0);
   $('tT').textContent=graus(c.temperature_2m);$('tDesc').textContent=descCel(c.weather_code);
-  $('tSens').textContent=`${L.sensacio} ${graus(c.apparent_temperature)}`;
+  $('tSens').textContent=`${L.sensacio} ${graus(sensacio(c))}`;
   $('tHum').textContent=`${L.humitat} ${c.relative_humidity_2m!=null?Math.round(c.relative_humidity_2m)+'%':'--'}`;
   $('tMm').textContent=`${L.max} ${graus(d.temperature_2m_max&&d.temperature_2m_max[0])} · ${L.min} ${graus(d.temperature_2m_min&&d.temperature_2m_min[0])}`;
   const box=$('tH12');box.innerHTML='';const tt=h.time||[];
